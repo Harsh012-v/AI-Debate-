@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Difficulty } from '@/types';
+import { Competitor, Difficulty } from '@/types';
 
 interface LandingProps {
-    onStart: (topic: string, position: string, difficulty: Difficulty, timeLimit: number) => void;
+    onStart: (topic: string, position: string, difficulty: Difficulty, timeLimit: number, competitor: Competitor) => void;
 }
 
 const TOPICS = [
@@ -15,10 +15,10 @@ const TOPICS = [
 ];
 
 const TIMER_OPTIONS = [3, 5, 7, 10];
-const COMPETITORS = [
+const COMPETITORS: { id: Competitor; name: string; voice: string; initial: string }[] = [
     { id: 'modi', name: 'Modi', voice: 'Male voice', initial: 'M' },
     { id: 'sonia', name: 'Sonia', voice: 'Female voice', initial: 'S' },
-] as const;
+];
 
 export default function Landing({ onStart }: LandingProps) {
     const [selectedTopic, setSelectedTopic] = useState('');
@@ -26,13 +26,13 @@ export default function Landing({ onStart }: LandingProps) {
     const [position, setPosition] = useState('');
     const [difficulty, setDifficulty] = useState<Difficulty>('Intermediate');
     const [timeLimit, setTimeLimit] = useState(5);
-    const [selectedCompetitor, setSelectedCompetitor] = useState('modi');
+    const [selectedCompetitor, setSelectedCompetitor] = useState<Competitor>('modi');
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const topic = selectedTopic === 'custom' || !selectedTopic ? customTopic : selectedTopic;
         if (!topic || !position) return;
-        onStart(topic, position, difficulty, timeLimit);
+        onStart(topic, position, difficulty, timeLimit, selectedCompetitor);
     };
 
     return (

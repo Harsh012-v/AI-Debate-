@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Message, Difficulty } from '@/types';
+import { Competitor, Message, Difficulty } from '@/types';
 
 interface DebateInterfaceProps {
     topic: string;
     position: string;
     difficulty: Difficulty;
     timeLimit: number;
+    competitor: Competitor;
     onFinish: (messages: Message[]) => void;
 }
 
@@ -48,7 +49,7 @@ declare global {
     }
 }
 
-export default function DebateInterface({ topic, position, difficulty, timeLimit, onFinish }: DebateInterfaceProps) {
+export default function DebateInterface({ topic, position, difficulty, timeLimit, competitor, onFinish }: DebateInterfaceProps) {
     const [messages, setMessages] = useState<Message[]>([]);
     const [input, setInput] = useState('');
     const [isTyping, setIsTyping] = useState(false);
@@ -59,42 +60,30 @@ export default function DebateInterface({ topic, position, difficulty, timeLimit
     const scrollRef = useRef<HTMLDivElement>(null);
     const hasStarted = useRef(false);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audioUrlRef = useRef<string | null>(null);
+    const speechRequestRef = useRef<AbortController | null>(null);
 
-    const unlockAudio = useCallback(() => {
-        if (audioStarted) return;
-        const utterance = new SpeechSynthesisUtterance("");
-        utterance.volume = 0;
-        window.speechSynthesis.speak(utterance);
-        setAudioStarted(true);
-
-        // If there's speech waiting to be played, play it now
-        if (pendingSpeech) {
-            speakText(pendingSpeech);
-            setPendingSpeech(null);
+    const stopAudio = useCallback(() => {
+        speechRequestRef.current?.abort();
+        speechRequestRef.current = null;
+        if (audioRef.current) {
+            audioRef.current.pause();
+            audioRef.current.onended = null;
+            audioRef.current.onerror = null;
+            audioRef.current.src = '';
+            audioRef.current = null;
         }
-    }, [audioStarted, pendingSpeech]);
+        if (audioUrlRef.current) {
+            URL.revokeObjectURL(audioUrlRef.current);
+            audioUrlRef.current = null;
+        }
+    }, []);
 
-    useEffect(() => {
-        const handleInteraction = () => {
-            unlockAudio();
-            window.removeEventListener('click', handleInteraction);
-            window.removeEventListener('touchstart', handleInteraction);
-        };
-        window.addEventListener('click', handleInteraction);
-        window.addEventListener('touchstart', handleInteraction);
-        return () => {
-            window.removeEventListener('click', handleInteraction);
-            window.removeEventListener('touchstart', handleInteraction);
-        };
-    }, [unlockAudio]);
-
-
-    const speakText = useCallback((text: string) => {
+    const speakWithBrowser = useCallback((text: string, userInteracted = false) => {
         if (!text) return;
 
-        // On mobile, we can't speak until the user has interacted.
-        // If they haven't yet, we queue it up.
-        if (!audioStarted && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        if (!userInteracted && !audioStarted && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
             setPendingSpeech(text);
             return;
         }
@@ -117,7 +106,101 @@ export default function DebateInterface({ topic, position, difficulty, timeLimit
         if (cleanText.length > 0) {
             window.speechSynthesis.speak(utterance);
         }
-    }, [setIsSpeaking, audioStarted, setPendingSpeech]);
+    }, [audioStarted]);
+
+    const speakText = useCallback(async (text: string) => {
+        const cleanText = text.replace(/[*#_`]/g, '').trim();
+        if (!cleanText) return;
+
+        stopAudio();
+        window.speechSynthesis.cancel();
+
+        const controller = new AbortController();
+        speechRequestRef.current = controller;
+        try {
+            const response = await fetch('/api/voice', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: cleanText, competitor }),
+                signal: controller.signal,
+            });
+            if (!response.ok) {
+                throw new Error(`ElevenLabs request failed with status ${response.status}`);
+            }
+
+            const audioUrl = URL.createObjectURL(await response.blob());
+            const audio = new Audio(audioUrl);
+            audioRef.current = audio;
+            audioUrlRef.current = audioUrl;
+
+            let fallbackStarted = false;
+            const fallbackToBrowser = (error: Error) => {
+                if (fallbackStarted) return;
+                fallbackStarted = true;
+                if (audioRef.current === audio) {
+                    audioRef.current = null;
+                    audioUrlRef.current = null;
+                    setIsSpeaking(false);
+                }
+                URL.revokeObjectURL(audioUrl);
+                console.error('ElevenLabs playback failed; falling back to browser speech.', error);
+                speakWithBrowser(cleanText);
+            };
+
+            audio.onended = () => {
+                if (audioRef.current === audio) {
+                    audioRef.current = null;
+                    audioUrlRef.current = null;
+                    setIsSpeaking(false);
+                }
+                URL.revokeObjectURL(audioUrl);
+            };
+            audio.onerror = () => fallbackToBrowser(new Error('Could not play the returned audio.'));
+            setIsSpeaking(true);
+
+            try {
+                await audio.play();
+            } catch (error) {
+                fallbackToBrowser(error instanceof Error ? error : new Error('Audio playback was blocked.'));
+            }
+        } catch (error) {
+            if (error instanceof Error && error.name === 'AbortError') return;
+            console.error('ElevenLabs speech request failed; falling back to browser speech.', error);
+            speakWithBrowser(cleanText);
+        } finally {
+            if (speechRequestRef.current === controller) {
+                speechRequestRef.current = null;
+            }
+        }
+    }, [competitor, speakWithBrowser, stopAudio]);
+
+    const unlockAudio = useCallback(() => {
+        if (!audioStarted) {
+            const utterance = new SpeechSynthesisUtterance('');
+            utterance.volume = 0;
+            window.speechSynthesis.speak(utterance);
+            setAudioStarted(true);
+        }
+
+        if (pendingSpeech) {
+            speakWithBrowser(pendingSpeech, true);
+            setPendingSpeech(null);
+        }
+    }, [audioStarted, pendingSpeech, speakWithBrowser]);
+
+    useEffect(() => {
+        const handleInteraction = () => {
+            unlockAudio();
+            window.removeEventListener('click', handleInteraction);
+            window.removeEventListener('touchstart', handleInteraction);
+        };
+        window.addEventListener('click', handleInteraction);
+        window.addEventListener('touchstart', handleInteraction);
+        return () => {
+            window.removeEventListener('click', handleInteraction);
+            window.removeEventListener('touchstart', handleInteraction);
+        };
+    }, [unlockAudio]);
 
     const getAIResponse = useCallback(async (history: Message[]) => {
         setIsTyping(true);
@@ -162,9 +245,10 @@ export default function DebateInterface({ topic, position, difficulty, timeLimit
 
         return () => {
             if (timerRef.current) clearInterval(timerRef.current);
+            stopAudio();
             window.speechSynthesis.cancel();
         };
-    }, [getAIResponse, position]);
+    }, [getAIResponse, position, stopAudio]);
 
     const handleSend = useCallback(async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
@@ -275,7 +359,7 @@ export default function DebateInterface({ topic, position, difficulty, timeLimit
                                 }`}
                         >
                             <div className="text-[10px] opacity-50 mb-1 uppercase tracking-tighter">
-                                {m.role === 'user' ? 'You' : 'AI Assistant'}
+                                {m.role === 'user' ? 'You' : competitor === 'modi' ? 'Modi' : 'Sonia'}
                             </div>
                             <p className="whitespace-pre-wrap">{m.content}</p>
                             {m.role === 'assistant' && i === messages.length - 1 && isSpeaking && (

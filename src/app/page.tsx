@@ -5,7 +5,7 @@ import Navbar from '@/components/Navbar';
 import Landing from '@/components/Landing';
 import DebateInterface from '@/components/DebateInterface';
 import SummaryView from '@/components/SummaryView';
-import { Difficulty, Message } from '@/types';
+import { Competitor, Difficulty, Message } from '@/types';
 
 type AppState = 'landing' | 'debating' | 'summary';
 
@@ -16,11 +16,12 @@ export default function Home() {
     position: string;
     difficulty: Difficulty;
     timeLimit: number;
+    competitor: Competitor;
   } | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
 
-  const handleStartDebate = (topic: string, position: string, difficulty: Difficulty, timeLimit: number) => {
-    setDebateParams({ topic, position, difficulty, timeLimit });
+  const handleStartDebate = (topic: string, position: string, difficulty: Difficulty, timeLimit: number, competitor: Competitor) => {
+    setDebateParams({ topic, position, difficulty, timeLimit, competitor });
     setState('debating');
   };
 
@@ -49,6 +50,7 @@ export default function Home() {
           position={debateParams.position}
           difficulty={debateParams.difficulty}
           timeLimit={debateParams.timeLimit}
+          competitor={debateParams.competitor}
           onFinish={handleFinishDebate}
         />
       )}

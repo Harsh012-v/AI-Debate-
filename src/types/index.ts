@@ -1,4 +1,5 @@
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced';
+export type Competitor = 'modi' | 'sonia';
 
 export interface Message {
     role: 'user' | 'assistant' | 'system' | 'model';
