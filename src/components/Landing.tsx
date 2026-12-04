@@ -15,6 +15,10 @@ const TOPICS = [
 ];
 
 const TIMER_OPTIONS = [3, 5, 7, 10];
+const COMPETITORS = [
+    { id: 'modi', name: 'Modi', voice: 'Male voice', initial: 'M' },
+    { id: 'sonia', name: 'Sonia', voice: 'Female voice', initial: 'S' },
+] as const;
 
 export default function Landing({ onStart }: LandingProps) {
     const [selectedTopic, setSelectedTopic] = useState('');
@@ -22,6 +26,7 @@ export default function Landing({ onStart }: LandingProps) {
     const [position, setPosition] = useState('');
     const [difficulty, setDifficulty] = useState<Difficulty>('Intermediate');
     const [timeLimit, setTimeLimit] = useState(5);
+    const [selectedCompetitor, setSelectedCompetitor] = useState('modi');
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -72,6 +77,36 @@ export default function Landing({ onStart }: LandingProps) {
                             />
                         )}
                     </div>
+
+                    {/* Competitor */}
+                    <fieldset className="space-y-4">
+                        <legend className="text-sm font-medium text-secondary uppercase tracking-widest">Choose Your Competitor</legend>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {COMPETITORS.map((competitor) => (
+                                <button
+                                    key={competitor.id}
+                                    type="button"
+                                    aria-pressed={selectedCompetitor === competitor.id}
+                                    onClick={() => setSelectedCompetitor(competitor.id)}
+                                    className={`p-4 rounded-2xl border transition-all duration-300 flex items-center gap-4 text-left ${selectedCompetitor === competitor.id
+                                        ? 'border-white bg-white/10'
+                                        : 'border-white/5 bg-white/5 hover:border-white/20'
+                                        }`}
+                                >
+                                    <span className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-lg font-bold" aria-hidden="true">
+                                        {competitor.initial}
+                                    </span>
+                                    <span className="flex flex-col gap-1">
+                                        <span className="font-semibold">{competitor.name}</span>
+                                        <span className="text-sm text-secondary">{competitor.voice}</span>
+                                    </span>
+                                    <span className={`ml-auto w-4 h-4 rounded-full border flex items-center justify-center ${selectedCompetitor === competitor.id ? 'border-white' : 'border-white/30'}`} aria-hidden="true">
+                                        {selectedCompetitor === competitor.id && <span className="w-2 h-2 rounded-full bg-white" />}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    </fieldset>
 
                     {/* Position */}
                     <div className="space-y-4">
